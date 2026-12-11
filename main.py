@@ -1,4 +1,5 @@
 import csv
+import math
 import os
 from datetime import datetime
 
@@ -306,6 +307,9 @@ def log_test_score():
     try:
         scored = float(input("Marks Secured: ").strip())
         total = float(input("Total Marks: ").strip())
+        if not (math.isfinite(scored) and math.isfinite(total)):
+            print("Marks must be finite numbers.")
+            return
         if total <= 0 or scored < 0 or scored > total:
             print("Marks must be between 0 and Total Marks.")
             return
