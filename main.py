@@ -8,39 +8,81 @@ SUBJECTS_FILE = 'Subjects.csv'
 ASSIGNMENTS_FILE = 'Assignments.csv'
 GRADES_FILE = 'Grades.csv'
 
+SUBJECTS_HEADER = ['Subject_Name', 'Credits', 'Classes_Held', 'Classes_Attended']
+ASSIGNMENTS_HEADER = ['Subject_Name', 'Assignment_Name', 'Deadline', 'Status']
+GRADES_HEADER = ['Subject_Name', 'Exam_Name', 'Marks_Secured', 'Max_Marks']
+
+
+def _csv_needs_header(filename):
+    """Return True if the CSV file is missing or contains no non-empty rows."""
+    if not os.path.exists(filename) or os.path.getsize(filename) == 0:
+        return True
+    with open(filename, mode='r', newline='', encoding='utf-8-sig') as f:
+        for row in csv.reader(f):
+            if row and any(field.strip() for field in row):
+                return False
+    return True
+
+
+def _resolve_expected_header(filename, expected_header=None):
+    """Resolve the expected header row for a known CSV file path."""
+    if expected_header is not None:
+        return expected_header
+    file_headers = (
+        (SUBJECTS_FILE, SUBJECTS_HEADER),
+        (ASSIGNMENTS_FILE, ASSIGNMENTS_HEADER),
+        (GRADES_FILE, GRADES_HEADER),
+    )
+    for path, header in file_headers:
+        if filename == path:
+            return header
+    basename = os.path.basename(filename)
+    for path, header in file_headers:
+        if basename == os.path.basename(path):
+            return header
+    return None
+
+
+def _matches_header(row, expected_header):
+    """Return True if row matches expected_header (ignoring surrounding whitespace/case)."""
+    return [field.strip().lower() for field in row] == [h.lower() for h in expected_header]
+
 
 def setup_files():
-    # Create empty files with headers if they don't exist
-    if not os.path.exists(SUBJECTS_FILE):
-        with open(SUBJECTS_FILE, mode='w', newline='', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerow(['Subject_Name', 'Credits', 'Classes_Held', 'Classes_Attended'])
-
-    if not os.path.exists(ASSIGNMENTS_FILE):
-        with open(ASSIGNMENTS_FILE, mode='w', newline='', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerow(['Subject_Name', 'Assignment_Name', 'Deadline', 'Status'])
-
-    if not os.path.exists(GRADES_FILE):
-        with open(GRADES_FILE, mode='w', newline='', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerow(['Subject_Name', 'Exam_Name', 'Marks_Secured', 'Max_Marks'])
+    # Create empty files with headers if they don't exist or are empty
+    file_specs = (
+        (SUBJECTS_FILE, SUBJECTS_HEADER),
+        (ASSIGNMENTS_FILE, ASSIGNMENTS_HEADER),
+        (GRADES_FILE, GRADES_HEADER),
+    )
+    for filename, header in file_specs:
+        if _csv_needs_header(filename):
+            with open(filename, mode='w', newline='', encoding='utf-8') as f:
+                writer = csv.writer(f)
+                writer.writerow(header)
 
 
-def read_csv_rows(filename):
-    # Reads rows skipping the first header row and empty rows
+def read_csv_rows(filename, expected_header=None):
+    # Reads rows skipping empty rows and only skipping row 1 when it matches the expected header
     if not os.path.exists(filename):
         return []
-    with open(filename, mode='r', newline='', encoding='utf-8') as f:
+    resolved_header = _resolve_expected_header(filename, expected_header)
+    candidate_headers = (
+        (resolved_header,)
+        if resolved_header is not None
+        else (SUBJECTS_HEADER, ASSIGNMENTS_HEADER, GRADES_HEADER)
+    )
+    with open(filename, mode='r', newline='', encoding='utf-8-sig') as f:
         reader = csv.reader(f)
         rows = []
-        is_header = True
+        checked_first_row = False
         for row in reader:
             if not row or not any(field.strip() for field in row):
                 continue
-            if is_header:
-                is_header = False
-                continue
+            if not checked_first_row:
+                checked_first_row = True
+                if any(_matches_header(row, h) for h in candidate_headers):
+                    continue
             rows.append(row)
         return rows
 
@@ -127,7 +169,7 @@ def update_attendance():
 
     selected[2] = str(held)
     selected[3] = str(attended)
-    write_csv_rows(SUBJECTS_FILE, ['Subject_Name', 'Credits', 'Classes_Held', 'Classes_Attended'], subjects)
+    write_csv_rows(SUBJECTS_FILE, SUBJECTS_HEADER, subjects)
 
 
 def calculate_bunk_allowance(held, attended):
@@ -249,7 +291,7 @@ def check_off_assignment():
     target_idx = pending[choice - 1][0]
     assignments[target_idx][3] = 'Completed'
 
-    write_csv_rows(ASSIGNMENTS_FILE, ['Subject_Name', 'Assignment_Name', 'Deadline', 'Status'], assignments)
+    write_csv_rows(ASSIGNMENTS_FILE, ASSIGNMENTS_HEADER, assignments)
     print(f"Marked '{assignments[target_idx][1]}' as Completed.")
 
 
