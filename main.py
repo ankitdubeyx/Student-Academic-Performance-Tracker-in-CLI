@@ -1,6 +1,7 @@
 import csv
 import math
 import os
+import tempfile
 from datetime import datetime
 
 # File paths for storing records
@@ -57,9 +58,7 @@ def setup_files():
     )
     for filename, header in file_specs:
         if _csv_needs_header(filename):
-            with open(filename, mode='w', newline='', encoding='utf-8') as f:
-                writer = csv.writer(f)
-                writer.writerow(header)
+            write_csv_rows(filename, header, [])
 
 
 def read_csv_rows(filename, expected_header=None):
@@ -88,10 +87,31 @@ def read_csv_rows(filename, expected_header=None):
 
 
 def write_csv_rows(filename, header, rows):
-    with open(filename, mode='w', newline='', encoding='utf-8') as f:
-        writer = csv.writer(f)
-        writer.writerow(header)
-        writer.writerows(rows)
+    target_path = os.fspath(filename)
+    target_dir = os.path.dirname(target_path) or '.'
+    base_name = os.path.basename(target_path)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode='w',
+            newline='',
+            encoding='utf-8',
+            dir=target_dir,
+            prefix=f'.{base_name}.',
+            suffix='.tmp',
+            delete=False,
+        ) as f:
+            tmp_path = f.name
+            writer = csv.writer(f)
+            writer.writerow(header)
+            writer.writerows(rows)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, target_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 
 def get_all_subject_names():
